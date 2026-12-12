@@ -27,6 +27,22 @@ def build(source_dir=None,out=pathlib.Path('dist')):
     html=html.replace('<!-- KRV_EMBED_SLOT -->','<script type="application/json" id="krv-embedded">'+safe+'</script>')
     out.mkdir(parents=True,exist_ok=True); (out/'index.html').write_text(html); (out/'.nojekyll').touch()
     (out/'krv-validation.json').write_text(json.dumps({'source':BASE,'books':66,'chapters':1189,'verses':31102,'sha256':hashlib.sha256(content.encode()).hexdigest(),'validation':'structural only; not official text collation'},indent=2))
+    import struct,zlib
+    def icon(n):
+        def chunk(t,d): return struct.pack('!I',len(d))+t+d+struct.pack('!I',zlib.crc32(t+d)&0xffffffff)
+        rows=[]
+        for y in range(n):
+            row=bytearray([0])
+            for x in range(n):
+                a,b=x/n,y/n
+                book=(.23<a<.48 or .52<a<.77) and .32<b<.73
+                cross=(.47<a<.53 and .14<b<.29) or (.40<a<.60 and .19<b<.23)
+                row.extend((250,247,231) if book or cross else (39,91,72))
+            rows.append(row)
+        return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('!2I5B',n,n,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b''.join(rows)))+chunk(b'IEND',b'')
+    for n in (192,512): (out/f'icon-{n}.png').write_bytes(icon(n))
+    (out/'manifest.webmanifest').write_text(json.dumps({'id':'./','name':'말씀새김','short_name':'말씀새김','start_url':'./','scope':'./','display':'standalone','background_color':'#f6f4ee','theme_color':'#275b48','icons':[{'src':f'icon-{n}.png','sizes':f'{n}x{n}','type':'image/png','purpose':'any'} for n in (192,512)]},ensure_ascii=False))
+    (out/'sw.js').write_text("""const CACHE='malsseum-v032-install';self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./manifest.webmanifest','./icon-192.png','./icon-512.png'])).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('malsseum-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&e.request.mode==='navigate')e.respondWith(fetch(e.request).then(r=>{if(r.ok){const copy=r.clone();caches.open(CACHE).then(c=>c.put('./',copy))}return r}).catch(()=>caches.match('./')))});""")
     print('PASS 66 books / 1189 chapters / 31102 verses')
 if __name__=='__main__':
     ap=argparse.ArgumentParser();ap.add_argument('--source-dir',type=pathlib.Path);ap.add_argument('--out',type=pathlib.Path,default=pathlib.Path('dist'));a=ap.parse_args();build(a.source_dir,a.out)
